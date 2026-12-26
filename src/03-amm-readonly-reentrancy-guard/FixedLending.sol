@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import { FixedEthPool } from "./FixedEthPool.sol";
+
+/// @title FixedLending
+/// @notice Same borrow logic as `VulnerableLending` but backed by `FixedEthPool` which guards price reads.
+contract FixedLending {
+    FixedEthPool public immutable pool;
+
+    mapping(address => uint256) public debt;
+
+    constructor(FixedEthPool pool_) {
+        pool = pool_;
+    }
+
+    function maxBorrow(address account) public view returns (uint256) {
+        uint256 lp = pool.lpBalance(account);
+        uint256 price = pool.getVirtualPrice();
+        return (lp * price) / 1e18;
+    }
+
+    function borrow(uint256 amount) external {
+        uint256 allowed = maxBorrow(msg.sender);
+        require(amount <= allowed, "limit");
+        debt[msg.sender] += amount;
+        (bool sent,) = msg.sender.call{ value: amount }("");
+        require(sent, "eth");
+    }
+
+    receive() external payable { }
+}
